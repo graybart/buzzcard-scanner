@@ -17,6 +17,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const sso = require('./sso');
 
 const PORT = Number(process.env.PORT) || 8080;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -24,6 +25,7 @@ const DB_FILE = path.join(DATA_DIR, 'db.json');
 // Built frontend (web/dist). The Docker image copies it to ./public; for local runs set PUBLIC_DIR=web/dist.
 const PUBLIC = path.resolve(process.env.PUBLIC_DIR || path.join(__dirname, 'public'));
 const COOKIE = 'checkin_login';
+const SSO_COOKIE = 'checkin_sso'; // ties a single sign-on in progress to one browser
 const LOGIN_DAYS = 30;
 const ROLES = ['admin', 'staff'];
 const MODES = ['attendance', 'door'];
@@ -37,7 +39,7 @@ const ENTRY_STATUSES = new Set(['accepted', 'fastpass', 'duplicate', 'nonid']);
 fs.mkdirSync(DATA_DIR, { recursive: true });
 let db = {
   accounts: {},  // username -> {username, role, salt, hash, createdAt}
-  logins: {},    // sha256(cookie token) -> {username, expires}
+  logins: {},    // sha256(cookie token) -> {username, expires}, or {sso: {sub, name}, expires} for single sign-on
   bootstrapId: null, // last start-script run whose --user/--password was applied
   people: {}, blacklist: [], fastpass: [],
   sessions: [], activeSid: null,
@@ -133,9 +135,14 @@ function currentUser(req) {
   if (!t) return null;
   const login = db.logins[tokenKey(t)];
   if (!login || login.expires < Date.now()) return null;
+  // Single sign-on users run everything except the Accounts page, so they can't leave themselves a password login.
+  if (login.sso) return sso.config ? { username: login.sso.name, role: 'admin', sso: true } : null;
   return db.accounts[login.username] || null;
 }
 const SAFE_NEXT = new Set(['/admin', '/checkout', '/fastpass']);
+const safeNext = v => (SAFE_NEXT.has(v) ? v : '/admin');
+const ssoCookie = (value, maxAge) =>
+  `${SSO_COOKIE}=${value}; Path=/login/sso; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${sso.config.secure ? '; Secure' : ''}`;
 
 // ---------- attendance mode ----------
 const isLate = (s, ts) => !!(s.startTime && ts > s.startTime);
@@ -316,13 +323,18 @@ async function handle(req, res) {
 
   // --- login ---
   if (m === 'GET' && p === '/login') {
-    const next = SAFE_NEXT.has(url.searchParams.get('next')) ? url.searchParams.get('next') : '/admin';
+    const q = url.searchParams, next = safeNext(q.get('next'));
     if (currentUser(req)) return redirect(res, next);
+    // Go straight to single sign-on, except after signing out or a failed try (either would loop),
+    // or when asked for the password form.
+    if (sso.config && !['failed', 'problem', 'signedout', 'password'].some(k => q.has(k))) {
+      return redirect(res, `/login/sso?next=${encodeURIComponent(next)}`);
+    }
     return serveStatic(res, 'login.html');
   }
   if (m === 'POST' && p === '/login') {
     const { username, password, next } = await readBody(req);
-    const to = SAFE_NEXT.has(next) ? next : '/admin';
+    const to = safeNext(next);
     const acct = db.accounts[normUser(username)];
     if (!checkPassword(acct, password)) {
       await new Promise(r => setTimeout(r, 600));
@@ -337,7 +349,42 @@ async function handle(req, res) {
   if (p === '/logout') {
     const t = loginToken(req);
     if (t && db.logins[tokenKey(t)]) { delete db.logins[tokenKey(t)]; save(); }
-    return redirect(res, '/login', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+    return redirect(res, sso.config ? '/login?signedout=1' : '/login', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
+  }
+
+  if (m === 'GET' && p === '/api/sso') return send(res, 200, { name: sso.config ? sso.config.name : null }); // for the login page
+  if (m === 'GET' && p === '/login/sso') {
+    if (!sso.config) return redirect(res, '/login');
+    const next = safeNext(url.searchParams.get('next'));
+    try {
+      const { url: to, key } = await sso.begin(next);
+      return redirect(res, to, ssoCookie(key, 600));
+    } catch (e) {
+      console.error('Single sign-on failed:', e.message);
+      return redirect(res, `/login?problem=sso&next=${encodeURIComponent(next)}`);
+    }
+  }
+  if (m === 'GET' && p === '/login/sso/callback') {
+    if (!sso.config) return redirect(res, '/login');
+    const key = ((req.headers.cookie || '').match(new RegExp('(?:^|;\\s*)' + SSO_COOKIE + '=([a-f0-9]{64})')) || [])[1];
+    let result;
+    try { result = await sso.finish(url.searchParams, key); }
+    catch (e) {
+      console.error('Single sign-on failed:', e.message);
+      return redirect(res, '/login?problem=sso', ssoCookie('', 0));
+    }
+    if (!result.user) return redirect(res, '/login?problem=denied', ssoCookie('', 0));
+    for (const [k, v] of Object.entries(db.logins)) if (v.expires < Date.now()) delete db.logins[k];
+    const token = crypto.randomBytes(32).toString('hex');
+    db.logins[tokenKey(token)] = { sso: result.user, expires: Date.now() + sso.config.sessionMs };
+    save();
+    // A page rather than a redirect: browsers hold back SameSite=Strict cookies on a redirect that began on another site.
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+      'Set-Cookie': [ssoCookie('', 0),
+        `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.ceil(sso.config.sessionMs / 1000)}${sso.config.secure ? '; Secure' : ''}`],
+    });
+    return res.end(`<!doctype html><meta http-equiv="refresh" content="0;url=${result.next}"><title>Signing in</title><a href="${result.next}">Continue</a>`);
   }
 
   // --- everything below requires a login ---
@@ -350,7 +397,7 @@ async function handle(req, res) {
 
   if (m === 'GET' && p === '/admin') return serveStatic(res, 'admin.html');
   if (m === 'GET' && p === '/checkout') return serveStatic(res, 'checkout.html');
-  if (m === 'GET' && p === '/api/me') return send(res, 200, { username: me.username, role: me.role });
+  if (m === 'GET' && p === '/api/me') return send(res, 200, { username: me.username, role: me.role, accounts: me.role === 'admin' && !me.sso });
 
   // Check-out at the exit door (any account): {} = one person left, {undo:true} = take back the last one
   if (m === 'POST' && p === '/api/checkout') {
@@ -403,6 +450,7 @@ async function handle(req, res) {
   if (m === 'GET' && p === '/fastpass') return serveStatic(res, 'fastpass.html');
 
   // --- accounts ---
+  if (me.sso && parts[0] === 'api' && parts[1] === 'accounts') return send(res, 403, { error: 'Sign in with a password admin account to manage accounts' });
   if (m === 'GET' && p === '/api/accounts') {
     return send(res, 200, Object.values(db.accounts)
       .map(a => ({ username: a.username, role: a.role, createdAt: a.createdAt, you: a.username === me.username }))

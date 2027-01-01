@@ -34,7 +34,8 @@ export interface Checkin { uid: string; name: string; gtid?: string; ts: number;
 
 export type Role = 'admin' | 'staff';
 export const ROLE_NAME: Record<Role, string> = { admin: 'Admin', staff: 'Door staff' };
-export interface Me { username: string; role: Role }
+/** accounts: whether they can open the Accounts page */
+export interface Me { username: string; role: Role; accounts: boolean }
 export interface Account { username: string; role: Role; createdAt: number; you: boolean }
 
 export type ScanStatus = 'accepted' | 'fastpass' | 'duplicate' | 'blacklisted' | 'nonid';
