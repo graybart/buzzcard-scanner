@@ -22,7 +22,7 @@ function Login() {
         <TextField label="Username" name="username" required autoFocus={!q.get('user')} autoComplete="username" autoCapitalize="none"
           defaultValue={q.get('user') ?? undefined} />
         <TextField label="Password" name="password" type="password" required autoFocus={!!q.get('user')} autoComplete="current-password"
-          support={q.has('error') ? <span style={{ color: 'var(--md-sys-color-error)' }}>That username and password don't match. Try again.</span> : undefined} />
+          support={q.has('failed') ? <span style={{ color: 'var(--md-sys-color-error)' }}>That username and password don't match. Try again.</span> : undefined} />
         <Button variant="filled" type="submit" disabled={busy} icon="login">Log in</Button>
         <p className="body-s muted" style={{ margin: 0, textAlign: 'center' }}>Just want the count? <a href="/count">See the live count</a></p>
       </form>

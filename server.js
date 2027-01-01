@@ -326,7 +326,8 @@ async function handle(req, res) {
     const acct = db.accounts[normUser(username)];
     if (!checkPassword(acct, password)) {
       await new Promise(r => setTimeout(r, 600));
-      return redirect(res, `/login?error=1&next=${encodeURIComponent(to)}&user=${encodeURIComponent(String(username || ''))}`);
+      // Not "error": some login proxies take that as their own failed sign-in.
+      return redirect(res, `/login?failed=1&next=${encodeURIComponent(to)}&user=${encodeURIComponent(String(username || ''))}`);
     }
     const token = crypto.randomBytes(32).toString('hex');
     db.logins[tokenKey(token)] = { username: acct.username, expires: Date.now() + LOGIN_DAYS * 864e5 };
