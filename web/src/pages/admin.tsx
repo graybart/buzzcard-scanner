@@ -69,7 +69,7 @@ function Admin() {
     ...(active ? [{ label: 'End session', icon: 'stop' as const, onClick: endSession }] : []),
     { label: 'All sessions', icon: 'schedule', onClick: () => go({ page: 'sessions' }), separatorBefore: !!active },
     { label: 'Roster', icon: 'groups', onClick: () => go({ page: 'roster' }) },
-    { label: 'Accounts', icon: 'how_to_reg', onClick: () => go({ page: 'accounts' }) },
+    ...(me.accounts ? [{ label: 'Accounts', icon: 'how_to_reg' as const, onClick: () => go({ page: 'accounts' }) }] : []),
     { label: 'Log out', icon: 'logout', href: '/logout', separatorBefore: true },
   ] : [{ label: 'Log out', icon: 'logout', href: '/logout' }];
 
@@ -103,7 +103,7 @@ function Admin() {
         {route.page === 'session' && <SessionView {...ctx} sid={route.sid} />}
         {isAdmin && route.page === 'sessions' && <SessionsPage {...ctx} />}
         {isAdmin && route.page === 'roster' && <RosterPage {...ctx} />}
-        {isAdmin && route.page === 'accounts' && <AccountsPage {...ctx} />}
+        {me.accounts && route.page === 'accounts' && <AccountsPage {...ctx} />}
       </main>
 
       {isAdmin && <NewSessionDialog open={newOpen} onOpenChange={setNewOpen} hasActive={!!active}

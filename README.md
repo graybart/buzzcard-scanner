@@ -92,6 +92,27 @@ The header shows the active session's name and count. The page below it shows th
 - **Fastpass** and **Blacklist** are on the door session page and are kept across sessions. An ID can't be on both.
 - **Export CSV** downloads the session's full door log.
 
+## Advanced: single sign-on
+
+Optional. Without these settings the app only uses its own accounts. With them, people in one group of your OpenID Connect provider (Pocket ID, Authentik, Keycloak and so on) can sign in without a separate password.
+
+Create a confidential client in your provider with the callback URL `https://your-app-address/login/sso/callback`, then give the container these environment variables (with `docker run -e` or `--env-file`, or in a Compose file; `start.sh` doesn't set them):
+
+| Variable             | What                                                                              |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`        | Your provider's issuer address, exactly as it publishes it                        |
+| `OIDC_CLIENT_ID`     | From the client you created                                                       |
+| `OIDC_CLIENT_SECRET` | From the client you created. Keep it out of files you share.                      |
+| `OIDC_GROUP`         | The group that may sign in. The provider has to send a `groups` claim.            |
+| `OIDC_APP_URL`       | This app's public address, e.g. `https://checkin.example.com`                     |
+| `OIDC_NAME`          | Optional. The name on the login button.                                           |
+| `OIDC_SESSION_HOURS` | Optional. How long a sign-in lasts before the group is checked again (default 8). |
+
+- People who sign in this way can do everything except open **Accounts**, so nobody can leave themselves a password login that outlasts their group.
+- The admin page goes straight to your provider. Password accounts still work at `/login?password=1`, and that form also appears when the provider can't be reached.
+- If some settings are missing, single sign-on stays off and the log says what to fix.
+- The scanner page and `/count` still need no login.
+
 ## Frontend
 
 The pages live in `web/` (React + TypeScript, built with Vite). The Docker build compiles them, so you don't need Node installed to run the app.
