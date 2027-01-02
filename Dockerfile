@@ -9,7 +9,7 @@ RUN npm run build
 # ---- 2. runtime: the dependency-free Node server + the built pages ----
 FROM node:22-alpine
 WORKDIR /app
-COPY server.js sso.js ./
+COPY server.js sso.js roster.js ./
 COPY --from=web /web/dist ./public
 # Make the app readable by the non-root user no matter what permissions the files had on the host.
 RUN chmod -R a+rX /app && mkdir -p /data && chown node:node /data

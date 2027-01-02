@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Button, Checkbox, TextArea, TextField, useConfirm } from '../../ui';
 import type { Person } from '../../lib/types';
+import { ImportRoster } from './ImportRoster';
 import { act, api, PageHead, useLoad, type AdminCtx } from './shared';
 
 const lines = (t: string) => t.replace(/\r/g, '').split('\n');
@@ -18,7 +19,7 @@ function parse(namesText: string, idsText: string) {
   return { n, ids };
 }
 
-export function RosterPage({ ticks, go }: AdminCtx) {
+export function RosterPage({ me, ticks, go }: AdminCtx) {
   const roster = useLoad<Person[]>('/api/roster', ticks.roster, []);
   const [names, setNames] = React.useState(''); const [ids, setIds] = React.useState('');
   const [replace, setReplace] = React.useState(false);
@@ -54,6 +55,13 @@ export function RosterPage({ ticks, go }: AdminCtx) {
   return (
     <>
       <PageHead title="Roster" go={go} sub="The people who can check in to attendance sessions." />
+      {me.rosterImport && (
+        <section className="card">
+          <h2 className="title-l card-title">Import from the roster database</h2>
+          <p className="card-sub body-m muted">Gets the current active members and their IDs. You'll see every change before anything is saved.</p>
+          <ImportRoster />
+        </section>
+      )}
       <section className="card">
         <h2 className="title-l card-title">Add people</h2>
         <p className="card-sub body-m muted">

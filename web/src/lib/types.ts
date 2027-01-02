@@ -28,14 +28,22 @@ export interface Session {
 }
 
 export interface Person { uid: string; name: string; gtid: string }
+/** GET /api/roster/import. POST saves it, or returns a new preview if anything changed meanwhile. */
+export interface RosterPreview {
+  key: string; unchanged: number;
+  add: { name: string; last4: string }[];
+  change: { uid: string; name: string; newName: string }[];
+  missing: NameOnly[]; noId: string[];
+}
+export type RosterImport = { added: number; updated: number; removed: number; total: number } | { preview: RosterPreview };
 export interface NameOnly { uid: string; name: string }
 /** method: scan = ID tap, typed = name typed at the scanner, manual = added on the admin page (by = account) */
 export interface Checkin { uid: string; name: string; gtid?: string; ts: number; method: 'scan' | 'typed' | 'manual'; by?: string; late: boolean }
 
 export type Role = 'admin' | 'staff';
 export const ROLE_NAME: Record<Role, string> = { admin: 'Admin', staff: 'Door staff' };
-/** accounts: whether they can open the Accounts page */
-export interface Me { username: string; role: Role; accounts: boolean }
+/** accounts: whether they can open the Accounts page. rosterImport: whether a roster database is set up. */
+export interface Me { username: string; role: Role; accounts: boolean; rosterImport: boolean }
 export interface Account { username: string; role: Role; createdAt: number; you: boolean }
 
 export type ScanStatus = 'accepted' | 'fastpass' | 'duplicate' | 'blacklisted' | 'nonid';
