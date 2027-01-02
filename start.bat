@@ -13,6 +13,9 @@ set "USERNAME_ARG="
 set "OPEN=1"
 set "NAME=scanner"
 set "VOLUME=scanner-data"
+rem Saved by connect-roster.sh, if it was used.
+set "ROSTER="
+if exist roster.env set "ROSTER=--env-file roster.env"
 
 :args
 if "%~1"=="" goto :argsdone
@@ -89,9 +92,9 @@ docker rm -f %NAME% >nul 2>nul
 rem The account is applied once per run of this script (BOOTSTRAP_ID), so Docker restarts
 rem don't undo password changes made on the Accounts page.
 if defined USERNAME_ARG (
-  docker run -d --name %NAME% --restart unless-stopped -p %PORT%:8080 -v %VOLUME%:/data -e TZ=America/New_York -e "ADMIN_USER=%USERNAME_ARG%" -e "ADMIN_PASSWORD=%PASSWORD%" -e "BOOTSTRAP_ID=%RANDOM%%RANDOM%%RANDOM%" %NAME% >nul
+  docker run -d --name %NAME% --restart unless-stopped -p %PORT%:8080 -v %VOLUME%:/data -e TZ=America/New_York %ROSTER% -e "ADMIN_USER=%USERNAME_ARG%" -e "ADMIN_PASSWORD=%PASSWORD%" -e "BOOTSTRAP_ID=%RANDOM%%RANDOM%%RANDOM%" %NAME% >nul
 ) else (
-  docker run -d --name %NAME% --restart unless-stopped -p %PORT%:8080 -v %VOLUME%:/data -e TZ=America/New_York %NAME% >nul
+  docker run -d --name %NAME% --restart unless-stopped -p %PORT%:8080 -v %VOLUME%:/data -e TZ=America/New_York %ROSTER% %NAME% >nul
 )
 if errorlevel 1 (
   echo ERROR: Couldn't start the app. Is port %PORT% already in use?

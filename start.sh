@@ -64,6 +64,7 @@ $DOCKER build -q -t "$NAME" . >/dev/null || fail "Build failed (see messages abo
 echo "Starting app..."
 $DOCKER rm -f "$NAME" >/dev/null 2>&1 || true
 ENVARGS=(-e TZ="${TZ:-America/New_York}")
+[ -s roster.env ] && ENVARGS+=(--env-file roster.env) # saved by connect-roster.sh, if it was used
 # The account is applied once per run of this script (BOOTSTRAP_ID), so Docker restarts don't undo
 # password changes made on the Accounts page.
 [ -n "$USERNAME" ] && ENVARGS+=(-e "ADMIN_USER=$USERNAME" -e "ADMIN_PASSWORD=$PASSWORD" -e "BOOTSTRAP_ID=$(date +%s)-$$")

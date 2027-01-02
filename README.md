@@ -113,6 +113,33 @@ Create a confidential client in your provider with the callback URL `https://you
 - If some settings are missing, single sign-on stays off and the log says what to fix.
 - The scanner page and `/count` still need no login.
 
+## Advanced: import members from a roster database
+
+**Most people don't need this.** The app is complete without it: you paste names and IDs on the **Roster** page. It's for groups that already keep members in their own database and have someone to look after it.
+
+It stays off, with no button or setting in the app, until you run a script on the computer that hosts the app (on Windows, from Git Bash or WSL):
+
+```bash
+./connect-roster.sh         # asks for the address and token, and tests them
+./connect-roster.sh --off   # switches it off again; imported members stay
+```
+
+Then run `./start.sh` or `start.bat` again. The **Roster** page now has an **Import active members from roster database** button.
+
+The app never connects to your database. It fetches a list from a small web address that you set up in front of it, so you decide exactly what it can see. It sends the token as `Authorization: Bearer ...`.
+
+The address must return active members only, as JSON. `id` is the number on their card, as text, or `null` if there isn't one:
+
+```json
+{ "members": [{ "name": "Jane Smith", "id": "900000001" }] }
+```
+
+- Keep that address off the internet, refuse requests without the token, and return nothing but names and IDs. If you don't use `https`, keep it on a private network that only this app can reach.
+- The button shows who would be added or renamed and who is no longer active. You choose whether to take those people off, and nothing is saved until you confirm.
+- People are matched by ID, and anyone without an ID is left out. Past check-ins never change.
+- Anyone who can open the scanner page can see roster names, so don't set this up on a copy that's open to people who shouldn't.
+- If you start the container yourself, set `ROSTER_URL` and `ROSTER_TOKEN` in its environment instead.
+
 ## Frontend
 
 The pages live in `web/` (React + TypeScript, built with Vite). The Docker build compiles them, so you don't need Node installed to run the app.

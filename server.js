@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const sso = require('./sso');
+const roster = require('./roster');
 
 const PORT = Number(process.env.PORT) || 8080;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -397,7 +398,7 @@ async function handle(req, res) {
 
   if (m === 'GET' && p === '/admin') return serveStatic(res, 'admin.html');
   if (m === 'GET' && p === '/checkout') return serveStatic(res, 'checkout.html');
-  if (m === 'GET' && p === '/api/me') return send(res, 200, { username: me.username, role: me.role, accounts: me.role === 'admin' && !me.sso });
+  if (m === 'GET' && p === '/api/me') return send(res, 200, { username: me.username, role: me.role, accounts: me.role === 'admin' && !me.sso, rosterImport: me.role === 'admin' && !!roster.config });
 
   // Check-out at the exit door (any account): {} = one person left, {undo:true} = take back the last one
   if (m === 'POST' && p === '/api/checkout') {
@@ -518,6 +519,31 @@ async function handle(req, res) {
     }
     save(); broadcast('roster');
     return send(res, 200, { added, updated, total: Object.keys(db.people).length });
+  }
+  // Import from a roster database: GET shows what would change, POST saves exactly that.
+  if (p === '/api/roster/import' && (m === 'GET' || m === 'POST')) {
+    if (!roster.config) return send(res, 404, { error: "The roster database isn't set up for this app" });
+    const body = m === 'POST' ? await readBody(req) : null;
+    let members;
+    try { members = await roster.load(); }
+    catch (e) {
+      console.error('Roster import failed:', e.message);
+      return send(res, 502, { error: "Couldn't get members from the roster database. Nothing has changed. You can still paste names and IDs." });
+    }
+    // Otherwise an empty answer would offer to take everyone off.
+    if (!members.length) return send(res, 409, { error: "The roster database has no active members, so there's nothing to import." });
+    // No waiting from here on, so nothing can change between the check and the save.
+    const plan = roster.plan(members, Object.values(db.people));
+    const preview = { ...plan, add: plan.add.map(a => ({ name: a.name, last4: a.id.slice(-4) })) };
+    if (m === 'GET') return send(res, 200, preview);
+    if (body.key !== plan.key) return send(res, 200, { preview });
+    const chosen = new Set(Array.isArray(body.remove) ? body.remove : []);
+    const gone = plan.missing.filter(x => chosen.has(x.uid)); // only people this import offered to take off
+    for (const a of plan.add) { const u = uid(); db.people[u] = { uid: u, name: a.name, gtid: a.id }; }
+    for (const c of plan.change) db.people[c.uid].name = c.newName;
+    for (const g of gone) delete db.people[g.uid];
+    reindex(); save(); broadcast('roster');
+    return send(res, 200, { added: plan.add.length, updated: plan.change.length, removed: gone.length, total: Object.keys(db.people).length });
   }
   if (m === 'DELETE' && p === '/api/roster') {
     db.people = {}; reindex(); save(); broadcast('roster');
